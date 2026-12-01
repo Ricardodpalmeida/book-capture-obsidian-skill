@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.6 (2026-12-01)
+
+- Documentation only: Make the Goodreads dry-run entry point easier to find in the packaged README. Agent instructions, code, operational references, tests, templates, dependencies and configuration are unchanged.
+
 ## 1.4.4 (2026-11-16)
 
 - Documentation only: Make the packaged README self-contained with a short overview and a direct link to its canonical ClawHub page. Agent instructions, code, operational references, examples, templates, dependencies and configuration are unchanged.
