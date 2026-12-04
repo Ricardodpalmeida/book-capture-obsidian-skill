@@ -10,11 +10,25 @@
   <a href="https://github.com/Ricardodpalmeida/book-capture-obsidian-skill/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/Ricardodpalmeida/book-capture-obsidian-skill/ci.yml?branch=main&style=flat-square&label=CI"></a>
 </p>
 
-Logging a book should take one photo, not ten minutes of typing. **Book Capture for Obsidian** is an Agent Skill that turns a cover photo, a barcode, an ISBN, a title or a whole Goodreads export into Obsidian book notes, with covers, summaries and a library dashboard. Choose Google Books only, Open Library only, or both in either order. Re-runs update the books they match and never touch what you wrote under `## User Notes`.
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="#what-you-get">Note format</a> · <a href="#choose-a-metadata-provider">Provider choice</a> · <a href="#run-the-scripts-yourself">CLI usage</a> · <a href="#privacy">Privacy</a>
+</p>
 
-## Quick navigation
+Logging a book should take one photo, not ten minutes of typing. **Book Capture for Obsidian** is an Agent Skill that turns a cover photo, a barcode, an ISBN, a title or a whole Goodreads export into Obsidian book notes, with covers, summaries and a library dashboard. Choose Google Books only, Open Library only, or both in either order. Re-runs update the books they match and never touch what you wrote in the note's own section.
 
-[Note format](#what-you-get) · [Provider choice](#choose-a-metadata-provider) · [Install](#install) · [CLI usage](#run-the-scripts-yourself) · [Privacy](#privacy)
+## Quick start
+
+```bash
+npx skills add Ricardodpalmeida/book-capture-obsidian-skill
+```
+
+The [skills CLI](https://github.com/vercel-labs/skills) installs it for Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode and other agents that read Agent Skills. On OpenClaw:
+
+```bash
+openclaw skills install @ricardodpalmeida/book-capture-obsidian --global
+```
+
+Photos need a few system tools and Python packages, so run `sh <skill-folder>/scripts/setup.sh` once (see [Install](#install)). Then ask in plain words: "log this book" with a photo, or "import my Goodreads export into Obsidian".
 
 ## What you get
 
@@ -45,10 +59,11 @@ tags:
 ## Summary
 A classic introduction to programming through abstraction, recursion and interpreters, taught in Scheme.
 
+<!-- BOOK_CAPTURE:USER_NOTES -->
 ## User Notes
 ```
 
-Everything above `## User Notes` is generated and refreshed on the next run; everything below it is yours. A `Library Dashboard` note counts the books on each shelf (inbox, to read, reading, read) and lists recent additions and current reads with Dataview.
+Everything above the `BOOK_CAPTURE:USER_NOTES` marker is generated and refreshed on the next run; everything below it is yours. Notes written by older versions keep their first `## User Notes` heading as the boundary. A `Library Dashboard` note counts the books on each shelf (inbox, to read, reading, read) and lists recent additions and current reads with Dataview.
 
 ## How it works
 
@@ -146,4 +161,5 @@ More skills by the same author:
 | [Excalidraw Diagrams](https://github.com/Ricardodpalmeida/openclaw-excalidraw-diagrams) | Draw clean, hand-drawn Excalidraw diagrams for Obsidian or excalidraw.com |
 | [Microsoft Learn MCP](https://github.com/Ricardodpalmeida/openclaw-mslearn-mcp) | Ground Microsoft answers in current Learn docs and code samples |
 | [Multi-cloud Docs](https://github.com/Ricardodpalmeida/multicloud-docs) | Ground cloud and AI platform answers in each vendor's own current docs |
+| [Self-Improvement Memory](https://github.com/Ricardodpalmeida/self-improvement-memory) | Remember what your agents tried, why, and whether it worked |
 | [LadybugDB openCypher](https://clawhub.ai/ricardodpalmeida/skills/ladybug-opencypher-updated) | Work with LadybugDB property graphs using openCypher and Python |
