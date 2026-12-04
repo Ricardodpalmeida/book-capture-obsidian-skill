@@ -208,3 +208,22 @@ def test_ambiguous_marker_span_over_old_user_heading_keeps_whole_text(tmp_path):
     assert writer.upsert_note(_payload(), str(tmp_path), "Books", str(note))["ok"]
     assert old in note.read_text()
     assert not writer.upsert_note(_payload(), str(tmp_path), "Books", str(note))["updated"]
+
+
+@pytest.mark.parametrize("suffix", [
+    "KEEP PERSONAL\n" + writer.END_MARKER + "\nAfter\n",
+    "## My Notes\nKEEP PERSONAL\n" + writer.END_MARKER + "\nAfter\n",
+    "KEEP PERSONAL\n" + writer.END_MARKER + "\n## User Notes\nAfter\n",
+], ids=["no-heading", "renamed-heading", "later-old-heading"])
+def test_ambiguous_explicit_boundary_span_retains_whole_note(tmp_path, suffix):
+    note = tmp_path / "old.md"
+    old = "---\ntitle: Old\n---\nSummary example " + writer.BEGIN_MARKER + "\n" + writer.USER_MARKER + "\n" + suffix
+    note.write_text(old)
+    result = writer.upsert_note(_payload(), str(tmp_path), "Books", str(note))
+    assert result["ok"], result
+    assert old in note.read_text()
+    before = note.read_bytes()
+    for _ in range(2):
+        repeated = writer.upsert_note(_payload(), str(tmp_path), "Books", str(note))
+        assert repeated["ok"] and not repeated["updated"]
+        assert note.read_bytes() == before

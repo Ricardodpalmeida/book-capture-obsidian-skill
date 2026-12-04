@@ -502,10 +502,10 @@ def _extract_user_notes(existing: str) -> str:
         _, kind, match = first
         suffix = body[match.start():] if kind == "heading" else body[match.end():]
         return suffix[1:] if kind == "boundary" and suffix.startswith("\n") else suffix
-    # A user heading inside an apparent old block is ambiguous (it may be
-    # a marker example spanning personal text), so do not strip that block.
+    # Either user boundary inside an apparent old block is ambiguous (it
+    # may be a marker example spanning personal text); retain the whole note.
     legacy_end = body.find(END_MARKER)
-    if heading and legacy_begin >= 0 and heading.start() < legacy_end:
+    if first and legacy_begin >= 0 and first[0] < legacy_end:
         return "## User Notes\n\n" + existing
     has_markers, prefix, suffix = _split_by_markers(existing)
     if has_markers:
