@@ -81,13 +81,13 @@ openclaw skills install @ricardodpalmeida/book-capture-obsidian --global   # all
 
 The skill folder is a standard Agent Skill, so other agents that read `SKILL.md` can use it too. Copy `skill/book-capture-obsidian` into the agent's skills folder, for example `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex. The instructions call that folder `{baseDir}`: OpenClaw fills it in, and elsewhere it means the folder you copied.
 
-It needs Python 3.10 or newer and an existing vault. On Linux and macOS, `sh <skill-folder>/scripts/setup.sh` creates the skill's own environment and installs its dependencies; Windows steps and every setting are in the [configuration guide](skill/book-capture-obsidian/references/configuration.md). Photos also need zbar, Tesseract or both: `zbar-tools tesseract-ocr` on Debian and Ubuntu, `zbar tesseract` on Homebrew. ISBN, title and CSV workflows work without them.
+ISBN/title lookup, Goodreads import and dashboards need Python 3.10+ and an existing vault. Photo extraction needs Python 3.11+ so it can use the security-patched Pillow 13 pin; Python 3.10 installs only core dependencies and returns an actionable JSON error for photos, with no older-Pillow fallback. On Linux and macOS, `sh <skill-folder>/scripts/setup.sh` creates the skill's own environment and installs its dependencies; Windows steps and every setting are in the [configuration guide](skill/book-capture-obsidian/references/configuration.md). Photos also need zbar, Tesseract or both: `zbar-tools tesseract-ocr` on Debian and Ubuntu, `zbar tesseract` on Homebrew. ISBN, title and CSV workflows work without them.
 
 Then ask in plain words: "log this book" with a photo, "add ISBN 9780262510875 to my to-read shelf", or "import my Goodreads export into Obsidian".
 
 ## Run the scripts yourself
 
-From this repository, after `pip install -r requirements.txt`, with `PY` as that environment's Python:
+From this repository, after `pip install -r requirements.txt`, with `PY` as that environment's Python (3.11+ for the photo command):
 
 ```bash
 PY skill/book-capture-obsidian/scripts/ingest_photo.py --image book.jpg --vault-path /path/to/vault

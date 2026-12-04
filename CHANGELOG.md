@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep Python 3.10 core installs dependency-safe; photo dependencies remain pinned to Pillow 13 on Python 3.11+, with explicit errors instead of a vulnerable downgrade.
+
 - Publish notes and dashboards through sibling temporary files; refuse move collisions and report retained-source cleanup failures.
 - Support conservative non-ISBN captures and stdin metadata; preserve old and explicit user-note boundaries.
 - Validate Goodreads previews with the writer, isolate test settings, and exclude development files from archives.

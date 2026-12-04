@@ -17,7 +17,7 @@ metadata:
 
 ## Setup and provider
 
-`{baseDir}` is this installed skill folder. Requires Python 3.10+. On Linux or macOS run `sh {baseDir}/scripts/setup.sh`; use `{baseDir}/.venv/bin/python` as `PY`. [Configuration](references/configuration.md) covers Windows, API requirements and limits. Photos also need barcode and OCR components; diagnose with `PY {baseDir}/scripts/extract_isbn.py --diagnose-deps`.
+`{baseDir}` is this installed skill folder. Text workflows need Python 3.10+; photos need 3.11+. On Linux or macOS run `sh {baseDir}/scripts/setup.sh`; use `{baseDir}/.venv/bin/python` as `PY`. [Configuration](references/configuration.md) covers Windows, API requirements and limits. Photos also need barcode and OCR components; diagnose with `PY {baseDir}/scripts/extract_isbn.py --diagnose-deps`.
 
 Use the existing user-selected vault or `BOOK_CAPTURE_VAULT_PATH`; ask only if missing. Set `BOOK_CAPTURE_METADATA_PROVIDER_ORDER` to the requested mode:
 
