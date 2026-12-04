@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0 (2026-12-04)
 
 - Skip unrelated notes with unreadable identity fields (with a warning) instead of failing every capture; stay strict when such a note mentions the requested identity.
 - Publish new notes on filesystems without hard links through an exclusive reservation instead of failing.
