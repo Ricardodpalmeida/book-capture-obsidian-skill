@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.0 (2026-12-04)
+
+- Skip unrelated notes with unreadable identity fields (with a warning) instead of failing every capture; stay strict when such a note mentions the requested identity.
+- Publish new notes on filesystems without hard links through an exclusive reservation instead of failing.
+- Keep Python 3.10 core installs dependency-safe; photo dependencies remain pinned to Pillow 13 on Python 3.11+, with explicit errors instead of a vulnerable downgrade.
+
+- Publish notes and dashboards through sibling temporary files; refuse move collisions and report retained-source cleanup failures.
+- Support conservative non-ISBN captures and stdin metadata; preserve old and explicit user-note boundaries.
+- Validate Goodreads previews with the writer, isolate test settings, and exclude development files from archives.
+- Select matching Google title candidates, cache stable misses, and pin CI Actions with read-only permissions.
+- Preserve old user marker examples/outer text, sync new destination ancestry before move cleanup, retain compatible strong identities, and reject known invalid preview ancestors.
+
 ## 1.4.6 (2026-12-01)
 
 - Documentation only: Make the Goodreads dry-run entry point easier to find in the packaged README. Agent instructions, code, operational references, tests, templates, dependencies and configuration are unchanged.

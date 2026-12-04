@@ -54,7 +54,7 @@ Everything above `## User Notes` is generated and refreshed on the next run; eve
 
 1. A photo goes through barcode reading first and OCR second, with whichever of zbar, pyzbar and Tesseract is installed. A typed ISBN, a title or a Goodreads CSV skips this step.
 2. The metadata comes from the providers you chose, in your order, with a local cache, request pacing and a pause that persists across runs when Google reports a quota limit.
-3. Each book gets one note, matched by ISBN or Goodreads ID, so re-runs update and refile notes instead of duplicating them, and never delete one. Titles and summaries from outside are escaped, so they cannot inject code or Dataview queries.
+3. Each book gets one note, matched by ISBN, Goodreads ID or a conservative non-ISBN capture key, so re-runs update matched notes and can refile them after publishing the destination safely. Titles and summaries from outside are escaped, so they cannot inject code or Dataview queries.
 4. The dashboard is rebuilt from the notes' frontmatter.
 
 Every script answers with a JSON envelope of `ok`, `error` and `warnings`, and the agent reads it before it reports success. A Goodreads import runs as a dry run first, so you see the counts and errors before anything is written.
@@ -81,13 +81,13 @@ openclaw skills install @ricardodpalmeida/book-capture-obsidian --global   # all
 
 The skill folder is a standard Agent Skill, so other agents that read `SKILL.md` can use it too. Copy `skill/book-capture-obsidian` into the agent's skills folder, for example `~/.claude/skills/` for Claude Code or `~/.codex/skills/` for Codex. The instructions call that folder `{baseDir}`: OpenClaw fills it in, and elsewhere it means the folder you copied.
 
-It needs Python 3.10 or newer and an existing vault. On Linux and macOS, `sh <skill-folder>/scripts/setup.sh` creates the skill's own environment and installs its dependencies; Windows steps and every setting are in the [configuration guide](skill/book-capture-obsidian/references/configuration.md). Photos also need zbar, Tesseract or both: `zbar-tools tesseract-ocr` on Debian and Ubuntu, `zbar tesseract` on Homebrew. ISBN, title and CSV workflows work without them.
+ISBN/title lookup, Goodreads import and dashboards need Python 3.10+ and an existing vault. Photo extraction needs Python 3.11+ so it can use the security-patched Pillow 13 pin; Python 3.10 installs only core dependencies and returns an actionable JSON error for photos, with no older-Pillow fallback. On Linux and macOS, `sh <skill-folder>/scripts/setup.sh` creates the skill's own environment and installs its dependencies; Windows steps and every setting are in the [configuration guide](skill/book-capture-obsidian/references/configuration.md). Photos also need zbar, Tesseract or both: `zbar-tools tesseract-ocr` on Debian and Ubuntu, `zbar tesseract` on Homebrew. ISBN, title and CSV workflows work without them.
 
 Then ask in plain words: "log this book" with a photo, "add ISBN 9780262510875 to my to-read shelf", or "import my Goodreads export into Obsidian".
 
 ## Run the scripts yourself
 
-From this repository, after `pip install -r requirements.txt`, with `PY` as that environment's Python:
+From this repository, after `pip install -r requirements.txt`, with `PY` as that environment's Python (3.11+ for the photo command):
 
 ```bash
 PY skill/book-capture-obsidian/scripts/ingest_photo.py --image book.jpg --vault-path /path/to/vault
@@ -110,8 +110,8 @@ skill/book-capture-obsidian/
 │                            note upsert, Goodreads migration, dashboard, setup.sh
 ├── references/              configuration, data contracts, migration runbook,
 │                            troubleshooting
-├── assets/templates/        book note and library dashboard templates
-└── tests/                   unit tests
+├── assets/templates/        library dashboard template (book notes render in Python)
+└── tests/                   developer tests (excluded from install archives)
 scripts/                     CI, privacy scan and packaging helpers
 ```
 
@@ -123,7 +123,9 @@ sh scripts/run_ci_local.sh
 sh scripts/package_skill_local.sh --with-security-scan
 ```
 
-The package helper writes `dist/book-capture-obsidian-<timestamp>.skill.tgz` with a checksum. Use [RELEASE_READINESS.md](RELEASE_READINESS.md) before publishing, and see [CHANGELOG.md](CHANGELOG.md) for release notes and [SECURITY.md](SECURITY.md) for what the privacy scan checks.
+Non-ISBN captures require a supported provider URL or a title and author. Their generated `capture_key` includes title, authors and available edition hints; it never matches ISBN/Goodreads notes. Changed identity hints can create a separate note, and duplicate matches require an explicit target. See the [data contracts](skill/book-capture-obsidian/references/data-contracts.md) for publication and dry-run limits.
+
+The package helper excludes virtual environments, caches, tests and developer requirements. It writes `dist/book-capture-obsidian-<timestamp>.skill.tgz` with a checksum. Use [RELEASE_READINESS.md](RELEASE_READINESS.md) before publishing, and see [CHANGELOG.md](CHANGELOG.md) for release notes and [SECURITY.md](SECURITY.md) for what the privacy scan checks.
 
 ## License
 

@@ -20,6 +20,8 @@ def test_direct_tesseract_cli_fallback_extracts_isbn_without_shell(monkeypatch, 
     monkeypatch.setenv("BOOK_CAPTURE_ENABLE_PYZBAR", "false")
     monkeypatch.setenv("BOOK_CAPTURE_ENABLE_OCR", "true")
     monkeypatch.setenv("BOOK_CAPTURE_TESSERACT_CMD", "tesseract-test-bin")
+    # This mocked backend case models a supported photo runtime on every CI Python.
+    monkeypatch.setattr(extract_isbn, "_photo_python_supported", lambda: True)
     monkeypatch.setattr(extract_isbn, "_get_pytesseract_module", lambda: None)
     monkeypatch.setattr(extract_isbn.subprocess, "run", fake_run)
 
