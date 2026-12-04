@@ -5,7 +5,8 @@
 - Publish notes and dashboards through sibling temporary files; refuse move collisions and report retained-source cleanup failures.
 - Support conservative non-ISBN captures and stdin metadata; preserve old and explicit user-note boundaries.
 - Validate Goodreads previews with the writer, isolate test settings, and exclude development files from archives.
-- Select matching Google title candidates and pin CI Actions with read-only permissions.
+- Select matching Google title candidates, cache stable misses, and pin CI Actions with read-only permissions.
+- Preserve old user marker examples/outer text, sync new destination ancestry before move cleanup, retain compatible strong identities, and reject known invalid preview ancestors.
 
 ## 1.4.6 (2026-12-01)
 

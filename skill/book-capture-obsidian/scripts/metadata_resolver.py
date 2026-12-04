@@ -366,6 +366,7 @@ class MetadataResolver:
         # transport errors and 5xx are not.
         stable = warning in {
             "google books returned no items",
+            "google books found no close title/author match",
             "google books returned a mismatching ISBN",
             "google books missing title",
         }

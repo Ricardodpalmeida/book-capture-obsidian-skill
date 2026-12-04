@@ -184,8 +184,10 @@ def test_real_resolver_to_writer_stdin_and_dashboard(tmp_path):
     def get(*args, **kwargs):
         calls.append(kwargs)
         return Response()
+    cache = MetadataCache(tmp_path / "cache.sqlite3")
+    assert cache.persistent
     resolver = metadata_resolver.MetadataResolver(providers=["google_books"],
-        cache=MetadataCache(str(tmp_path / "cache.sqlite3")), request_get=get,
+        cache=cache, request_get=get,
         google_min_interval_ms=0)
     resolved = resolve_metadata.resolve_book_metadata(title="Synthetic Book", author="Synthetic Author", resolver=resolver)
     assert resolved["ok"] and resolved["isbn13"] is None

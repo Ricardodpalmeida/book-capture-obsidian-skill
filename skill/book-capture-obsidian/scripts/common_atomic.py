@@ -36,10 +36,15 @@ def publish_text(path: Path, content: str, *, replace: bool = False,
     A hard link publishes a new destination atomically without an exists/rename race.
     Unsupported filesystems fail safely, rather than falling back to clobbering.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
     temp = None
     published = False
     try:
+        missing = []
+        ancestor = path.parent
+        while not ancestor.exists():
+            missing.append(ancestor)
+            ancestor = ancestor.parent
+        path.parent.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".book-capture-", suffix=".tmp", dir=path.parent)
         temp = Path(name)
         mode_source = source or (path if replace else None)
@@ -56,6 +61,19 @@ def publish_text(path: Path, content: str, *, replace: bool = False,
             os.link(temp, path)
         published = True
         _sync_directory(path.parent)
+        # Establish reachability bottom-up before removing any move source.
+        # Each new directory entry lives in its parent, not in itself.
+        parents_to_sync = [directory.parent for directory in missing]
+        if source is not None:
+            # Also cover ancestry left by an earlier failed publication attempt.
+            common = Path(os.path.commonpath((source.parent.absolute(), path.parent.absolute())))
+            ancestor = path.parent.absolute()
+            while ancestor != common:
+                ancestor = ancestor.parent
+                if ancestor not in parents_to_sync:
+                    parents_to_sync.append(ancestor)
+        for directory in parents_to_sync:
+            _sync_directory(directory)
         if temp is not None:
             temp.unlink()
             temp = None

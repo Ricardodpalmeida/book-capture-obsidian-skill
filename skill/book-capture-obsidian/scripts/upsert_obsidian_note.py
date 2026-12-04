@@ -446,8 +446,8 @@ def _render_managed_block(
         "tags:",
         _yaml_list(tags),
     ]
-    if not isbn13 and goodreads_book_id:
-        # Without an ISBN this is the only stable identity for re-runs.
+    if goodreads_book_id:
+        # Retain this compatible key even when ISBN identity is also known.
         frontmatter_lines.append(f"goodreads_book_id: {_yaml_scalar(goodreads_book_id)}")
 
     if metadata.get("capture_key"):
@@ -493,22 +493,25 @@ def _extract_user_notes(existing: str) -> str:
     body_start = 4 + fm_end.end() if fm_end else 0
     body = existing[body_start:]
     boundary = re.search(r"(?m)^" + re.escape(USER_MARKER) + r"[ \t]*\r?$", body)
-    legacy_begin = body.find(BEGIN_MARKER)
-    # A legacy-looking block inside the explicit user section is user content.
-    if boundary and (legacy_begin < 0 or boundary.start() < legacy_begin):
-        suffix = body[boundary.end():]
-        return suffix[1:] if suffix.startswith("\n") else suffix
-    has_markers, prefix, suffix = _split_by_markers(body)
-    if has_markers:
-        return "## User Notes\n\n" + prefix + suffix
-    if boundary:
-        # Conflicting/malformed formats: retaining the body is safer than guessing.
-        return "## User Notes\n\n" + body
-    # Keep every later user heading, never take the last occurrence.
     heading = re.search(r"(?m)^## User Notes[ \t]*\r?$", body)
-    if heading:
-        return body[heading.start():]
-    # Ambiguous notes are retained whole, including old frontmatter.
+    legacy_begin = body.find(BEGIN_MARKER)
+    # The earliest established user section wins over marker examples inside it.
+    candidates = [(m.start(), kind, m) for kind, m in (("heading", heading), ("boundary", boundary)) if m]
+    first = min(candidates, default=None, key=lambda item: item[0])
+    if first and (legacy_begin < 0 or first[0] < legacy_begin):
+        _, kind, match = first
+        suffix = body[match.start():] if kind == "heading" else body[match.end():]
+        return suffix[1:] if kind == "boundary" and suffix.startswith("\n") else suffix
+    # A user heading inside an apparent old block is ambiguous (it may be
+    # a marker example spanning personal text), so do not strip that block.
+    legacy_end = body.find(END_MARKER)
+    if heading and legacy_begin >= 0 and heading.start() < legacy_end:
+        return "## User Notes\n\n" + existing
+    has_markers, prefix, suffix = _split_by_markers(existing)
+    if has_markers:
+        # Everything outside the old generated block is uncertain/personal,
+        # including frontmatter; retain it rather than reclassifying it.
+        return "## User Notes\n\n" + prefix + suffix
     return "## User Notes\n\n" + existing
 
 
@@ -536,6 +539,23 @@ def _read_note_cached(path: Path) -> Optional[str]:
     return text
 
 
+def _identity_scalar(raw: str) -> Optional[str]:
+    """Only simple scalar forms used by identity fields; not a YAML loader."""
+    if raw.startswith('"'):
+        value, end = json.JSONDecoder().raw_decode(raw)
+        tail = raw[end:].strip()
+        if tail and not tail.startswith("#"):
+            raise ValueError("unsupported identity scalar suffix")
+        return str(value) if value is not None else None
+    if raw.startswith("'"):
+        match = re.fullmatch(r"'((?:[^']|'')*)'\s*(?:#.*)?", raw)
+        if not match:
+            raise ValueError("invalid quoted identity scalar")
+        return match[1].replace("''", "'")
+    value = re.split(r"\s+#", raw, maxsplit=1)[0].strip()
+    return None if value in {"", "~", "null", "Null", "NULL", "None"} or value.startswith("#") else value
+
+
 def _frontmatter_lookup(path: Path, key: str) -> Optional[str]:
     text = _read_note_cached(path)
     if text is None:
@@ -556,10 +576,29 @@ def _frontmatter_lookup(path: Path, key: str) -> Optional[str]:
             break
         if line.startswith(f"{key}:"):
             raw = line.split(":", 1)[1].strip()
-            if raw.startswith(chr(34)):
-                return json.loads(raw)
-            return None if raw in {"null", "None", ""} else raw.strip(chr(39))
+            return _identity_scalar(raw)
     return None
+
+
+def _note_identity(path: Path) -> Tuple[Optional[str], Optional[str]]:
+    isbns = {normalized for key in ("isbn_13", "isbn_10")
+             if (normalized := normalize_isbn(_frontmatter_lookup(path, key) or ""))}
+    if len(isbns) > 1:
+        raise ValueError(f"note has conflicting ISBN identity: {path}")
+    return next(iter(isbns), None), _frontmatter_lookup(path, "goodreads_book_id")
+
+
+def _compatible_identity(path: Path, isbn13: Optional[str], goodreads_id: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
+    """Path selection does not authorize identity conflicts or downgrades."""
+    known_isbn, known_gr = _note_identity(path)
+    if ((known_isbn and isbn13 and known_isbn != isbn13) or
+            (known_gr and goodreads_id and known_gr != goodreads_id)):
+        raise ValueError(f"note has an incompatible identity: {path}")
+    shared_key = bool((known_isbn and known_isbn == isbn13) or
+                      (known_gr and known_gr == goodreads_id))
+    if (known_isbn or known_gr) and not shared_key:
+        raise ValueError(f"note has an incompatible identity (unrelated weaker key): {path}")
+    return isbn13 or known_isbn, goodreads_id or known_gr
 
 
 def _find_existing_note(vault_path: str, notes_dir: str, isbn13: Optional[str], goodreads_book_id: Optional[str], capture_key: Optional[str] = None) -> Optional[Path]:
@@ -571,13 +610,12 @@ def _find_existing_note(vault_path: str, notes_dir: str, isbn13: Optional[str], 
     for note_path in sorted(root.rglob("*.md")):
         if not _is_within_vault(note_path, vault_path):
             raise ValueError(f"existing note path escapes vault root: {note_path}")
-        existing_isbn = _frontmatter_lookup(note_path, "isbn_13")
+        existing_isbn, existing_gr = _note_identity(note_path)
         if isbn13 and (existing_isbn == isbn13 or
                        (not existing_isbn and note_path.name.endswith(f"({isbn13}).md"))):
             isbn_matches.append(note_path)
-        if goodreads_book_id and _frontmatter_lookup(note_path, "goodreads_book_id") == goodreads_book_id:
-            if not isbn13 or not existing_isbn or existing_isbn == isbn13:
-                goodreads_matches.append(note_path)
+        if goodreads_book_id and existing_gr == goodreads_book_id:
+            goodreads_matches.append(note_path)
         if capture_key and not any(_frontmatter_lookup(note_path, k)
                                    for k in ("isbn_13", "isbn_10", "goodreads_book_id")):
             if _frontmatter_lookup(note_path, "capture_key") == capture_key:
@@ -585,7 +623,10 @@ def _find_existing_note(vault_path: str, notes_dir: str, isbn13: Optional[str], 
     matches = isbn_matches or goodreads_matches or capture_matches
     if len(matches) > 1:
         raise ValueError("ambiguous identity: multiple existing notes match; choose --target-note")
-    return matches[0] if matches else None
+    if matches:
+        _compatible_identity(matches[0], isbn13, goodreads_book_id)
+        return matches[0]
+    return None
 
 
 
@@ -834,14 +875,14 @@ def _upsert_note_core(payload: MetadataDict, vault_path: str, notes_dir: str, ta
         if candidate is not None and not _is_within_vault(candidate, vault_path):
             return make_result(STAGE, ok=False, error=f"target note path escapes vault root: {candidate}", note_path=str(candidate))
     note_path = note_path.expanduser().resolve()
+    for ancestor in note_path.parents:
+        if ancestor.exists() and not ancestor.is_dir():
+            raise ValueError(f"destination ancestor is not a directory: {ancestor}")
     source = matched_existing_path.expanduser().resolve() if matched_existing_path else note_path
-    if target_note and source.exists():
-        # An explicit target selects a path, not permission to merge identities.
-        existing_isbn = _frontmatter_lookup(source, "isbn_13")
-        existing_gr = _frontmatter_lookup(source, "goodreads_book_id")
-        if ((isbn13 and existing_isbn and existing_isbn != isbn13) or
-                (not isbn13 and not goodreads_book_id and (existing_isbn or existing_gr))):
-            return make_result(STAGE, ok=False, error="target note has an incompatible identity", note_path=str(source))
+    if source.exists():
+        isbn13, goodreads_book_id = _compatible_identity(source, isbn13, goodreads_book_id)
+        if isbn13 or goodreads_book_id:
+            metadata.pop("capture_key", None)
     moved = source != note_path
     if moved and (note_path.exists() or note_path.is_symlink()):
         return make_result(STAGE, ok=False, error=f"target note path already exists: {note_path}", note_path=str(note_path))
