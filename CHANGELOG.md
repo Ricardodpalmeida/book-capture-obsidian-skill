@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Publish notes and dashboards through sibling temporary files; refuse move collisions and report retained-source cleanup failures.
+- Support conservative non-ISBN captures and stdin metadata; preserve old and explicit user-note boundaries.
+- Validate Goodreads previews with the writer, isolate test settings, and exclude development files from archives.
+- Select matching Google title candidates and pin CI Actions with read-only permissions.
+
 ## 1.4.6 (2026-12-01)
 
 - Documentation only: Make the Goodreads dry-run entry point easier to find in the packaged README. Agent instructions, code, operational references, tests, templates, dependencies and configuration are unchanged.

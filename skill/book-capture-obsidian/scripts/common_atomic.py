@@ -1,0 +1,74 @@
+"""Sibling-temp publication; moves retain the source until publication succeeds.
+
+No cross-path transaction or hostile concurrent-directory sandbox is promised.
+"""
+from __future__ import annotations
+
+import os
+import stat
+import tempfile
+from pathlib import Path
+
+
+class PublicationError(OSError):
+    def __init__(self, message: str, published: bool, cleanup_pending: list[str]):
+        super().__init__(message)
+        self.published = published
+        self.cleanup_pending = cleanup_pending
+
+
+def _sync_directory(path: Path) -> None:
+    # Windows does not expose directory fsync through this interface.
+    if os.name == "nt":
+        return
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def publish_text(path: Path, content: str, *, replace: bool = False,
+                 source: Path | None = None) -> None:
+    """Publish complete UTF-8 bytes, never clobbering a new/moved destination.
+
+    An error after publication reports the retained destination/source explicitly.
+    A hard link publishes a new destination atomically without an exists/rename race.
+    Unsupported filesystems fail safely, rather than falling back to clobbering.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    published = False
+    try:
+        fd, name = tempfile.mkstemp(prefix=".book-capture-", suffix=".tmp", dir=path.parent)
+        temp = Path(name)
+        mode_source = source or (path if replace else None)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            if mode_source is not None:
+                os.chmod(temp, stat.S_IMODE(mode_source.stat().st_mode))
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if replace:
+            os.replace(temp, path)
+            temp = None
+        else:
+            os.link(temp, path)
+        published = True
+        _sync_directory(path.parent)
+        if temp is not None:
+            temp.unlink()
+            temp = None
+        if source is not None:
+            source.unlink()
+            _sync_directory(source.parent)
+    except (OSError, UnicodeError) as exc:
+        pending = []
+        if temp is not None:
+            try:
+                temp.unlink()
+            except OSError:
+                pending.append(str(temp))
+        if published and source is not None and source.exists():
+            pending.append(str(source))
+        raise PublicationError(str(exc), published, pending) from exc

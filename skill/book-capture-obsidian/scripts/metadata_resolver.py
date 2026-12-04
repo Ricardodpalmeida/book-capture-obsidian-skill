@@ -333,6 +333,8 @@ class MetadataResolver:
         metadata, found_isbn, warning = search_google_books(
             query,
             requested_isbn=isbn,
+            candidate_matches=lambda m: title_matches(title, m.get("title") or "") and (
+                not author or author_matches(author, m.get("authors") or [])),
             timeout_sec=self.timeout_sec,
             user_agent=self.user_agent,
             api_key=key,

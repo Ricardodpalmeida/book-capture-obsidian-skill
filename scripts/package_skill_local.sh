@@ -24,7 +24,6 @@ $SKILL_DIR/references/configuration.md
 $SKILL_DIR/references/data-contracts.md
 $SKILL_DIR/references/migration-runbook.md
 $SKILL_DIR/references/troubleshooting.md
-$SKILL_DIR/assets/templates/book-note-template.md
 $SKILL_DIR/assets/templates/library-dashboard-template.md
 "
 
@@ -49,6 +48,11 @@ OUT_SHA="$OUT_TAR.sha256"
 echo "==> Building local package archive"
 # Non-destructive: reads source tree and emits a timestamped artifact only.
 tar \
+  --exclude='.venv' \
+  --exclude='venv' \
+  --exclude='.*cache*' \
+  --exclude='tests' \
+  --exclude='requirements-dev.txt' \
   --exclude='__pycache__' \
   --exclude='*.pyc' \
   --exclude='.DS_Store' \

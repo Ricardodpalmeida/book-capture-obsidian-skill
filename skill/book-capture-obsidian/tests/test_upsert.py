@@ -67,9 +67,11 @@ def test_upsert_preserves_user_notes_when_managed_metadata_changes(tmp_path: Pat
 
 def test_upsert_rejects_explicit_target_outside_vault(tmp_path: Path):
     vault = tmp_path / "vault"
+    vault.mkdir()
     outside = tmp_path / "outside.md"
     result = upsert_note(_payload(), str(vault), "Books", str(outside))
     assert result["ok"] is False
+    assert "escapes vault" in result["error"]
     assert not outside.exists()
 
 

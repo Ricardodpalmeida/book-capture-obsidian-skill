@@ -80,6 +80,10 @@ Secrets are excluded from every envelope, including provider warnings. Metadata 
 
 Optional top-level keys: `shelf` (default `inbox`), `goodreads_book_id` (identity when there is no ISBN).
 
+`--metadata-json -` reads the same object from stdin; file input and legacy Python call patterns remain supported.
+
+Without ISBN/Goodreads ID, the writer derives and stores `capture_key` from a supported Open Library/Google Books URL, title, authors and available publisher/year. Without a supported URL, a nonempty author is required. Only other non-ISBN/non-Goodreads notes with the same key can match; multiple matches fail rather than choosing an arbitrary note. Work identity is not edition identity. Changing hints can intentionally produce a separate capture; no ISBN is invented.
+
 `published_date` is used to derive `year` and is not stored in the note frontmatter.
 
 ## 4) Upsert Output Contract
@@ -100,6 +104,10 @@ Optional top-level keys: `shelf` (default `inbox`), `goodreads_book_id` (identit
   "related_links": ["[[Books/...]]"]
 }
 ```
+
+Notes and dashboards render/read before atomic sibling-temp publication. Updates use replacement; creates/moves use non-clobbering hard-link publication, then source cleanup. Filesystems without that support fail safely. Errors can include `published` and `cleanup_pending`: after publication a retained source/duplicate is safer than rollback. A move is not a cross-path transaction; crash recovery may need duplicate cleanup. Directory sync is used on POSIX, not Windows. Containment checks reject existing symlink escapes but do not sandbox hostile concurrent directory changes.
+
+New notes use `<!-- BOOK_CAPTURE:USER_NOTES -->` before the user section. Existing first exact `## User Notes` boundaries and legacy auto markers remain supported. Repeated user headings are kept; ambiguous boundary-free notes are retained whole, so upgrades may keep some old generated text. External headings/marker syntax are escaped.
 
 ## 5) Photo Ingest Output (`ingest_photo.py`)
 
@@ -151,6 +159,8 @@ The ingest pipeline does not call the note upsert when ISBN extraction or metada
   }
 }
 ```
+
+Dry runs call the writer's actual read/render/path planner without publication or enrichment. Additive `preview` counts (`would_create`, `would_update`, `would_skip`, `would_move`) describe each row against the current vault, not a simulated sequential import. They exclude invalid rows, counted in `stats.skipped` with `errors`. For compatibility `stats.unchanged` still counts validated dry-run rows; it does not assert those notes exist or are unchanged. Repeated rows or colliding future paths can yield different live counts; enrichment may also change metadata. A dry run cannot prove write permissions or future filesystem availability.
 
 `network_calls.google_books` counts HTTP attempts, including retries, against the per-run budget.
 
