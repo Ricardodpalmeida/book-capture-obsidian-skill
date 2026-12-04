@@ -426,3 +426,89 @@ def test_isbn_identity_precedes_goodreads_and_target_guards(tmp_path):
     payload.pop("goodreads_book_id")
     result = writer.upsert_note(payload, str(tmp_path), "Books", first["note_path"])
     assert not result["ok"] and "incompatible identity" in result["error"]
+
+
+@pytest.mark.parametrize("frontmatter", [
+    b'isbn_13: "9780141439518"\nisbn_10: "0140449116"\n',  # hand-edited mismatch
+    b'title: Caf\xe9\n',                                    # not UTF-8
+    b'isbn_13: "97803064\n',                                 # unterminated quote
+    b"goodreads_book_id: '123\n",                           # unterminated quote
+    b'isbn_13: "9780141439518" extra\n',                   # unsupported suffix
+])
+def test_unrelated_malformed_note_does_not_block_captures(tmp_path, frontmatter):
+    odd = tmp_path / "Books" / "odd.md"
+    odd.parent.mkdir(parents=True)
+    original = b"---\n" + frontmatter + b"---\n## User Notes\nmine\n"
+    odd.write_bytes(original)
+    result = writer.upsert_note(_payload(), str(tmp_path), "Books")
+    assert result["ok"], result
+    assert Path(result["note_path"]) != odd
+    assert odd.read_bytes() == original
+    if b"\xe9" not in frontmatter:
+        assert any("odd.md" in warning for warning in result["warnings"])
+
+
+def test_malformed_note_mentioning_requested_isbn_still_fails(tmp_path):
+    payload = _payload()
+    isbn = writer._prepare_metadata(payload)[0]
+    odd = tmp_path / "Books" / "odd.md"
+    odd.parent.mkdir(parents=True)
+    # Hyphenated ISBN-13 plus a conflicting ISBN-10: this note may be the match.
+    hyphenated = f"{isbn[:3]}-{isbn[3:]}"
+    odd.write_text(f'---\nisbn_13: "{hyphenated}"\nisbn_10: "0140449116"\n---\n', encoding="utf-8")
+    result = writer.upsert_note(payload, str(tmp_path), "Books")
+    assert not result["ok"] and "conflicting ISBN" in result["error"]
+    assert list((tmp_path / "Books").glob("*.md")) == [odd]
+
+
+def test_short_goodreads_id_is_matched_as_whole_token(tmp_path):
+    import migrate_goodreads_csv as migration
+    books = tmp_path / "Books"
+    books.mkdir()
+    (books / "odd.md").write_text('---\nisbn_13: "97803064\nyear: 2021\n---\n', encoding="utf-8")
+    csv = tmp_path / "books.csv"
+    csv.write_text("Book Id,Title,Author,ISBN13,Exclusive Shelf\n1,Emma,Jane Austen,,read\n", encoding="utf-8")
+    result = migration.migrate_csv(str(csv), str(tmp_path), "Books", dry_run=True)
+    assert result["ok"] and result["stats"]["skipped"] == 0, result
+    assert result["preview"]["would_create"] == 1
+
+
+@pytest.mark.parametrize("code", ["EPERM", "EOPNOTSUPP"])
+def test_filesystem_without_hard_links_still_creates_and_moves(tmp_path, monkeypatch, code):
+    import errno
+    import os
+    def no_links(*args, **kwargs):
+        raise OSError(getattr(errno, code), "hard links not supported")
+    monkeypatch.setattr(os, "link", no_links)
+    first = writer.upsert_note(_payload(), str(tmp_path), "Books")
+    assert first["ok"] and first["created"], first
+    note = Path(first["note_path"])
+    note.write_text(note.read_text() + "\nPersonal.\n", encoding="utf-8")
+    moved = writer.upsert_note(_payload("Renamed"), str(tmp_path), "Books")
+    assert moved["ok"] and moved["moved"], moved
+    assert not note.exists() and "Personal." in Path(moved["note_path"]).read_text()
+    assert not list(tmp_path.rglob(".book-capture-*.tmp"))
+
+
+def test_fallback_never_clobbers_existing_destination(tmp_path, monkeypatch):
+    import errno
+    import os
+    import common_atomic
+    monkeypatch.setattr(os, "link", lambda *a, **k: (_ for _ in ()).throw(OSError(errno.EPERM, "no links")))
+    target = tmp_path / "note.md"
+    target.write_text("someone else's note", encoding="utf-8")
+    with pytest.raises(common_atomic.PublicationError) as raised:
+        common_atomic.publish_text(target, "new content")
+    assert not raised.value.published
+    assert target.read_text() == "someone else's note"
+    assert not list(tmp_path.glob(".book-capture-*.tmp"))
+
+
+def test_real_link_failure_is_not_masked_by_fallback(tmp_path, monkeypatch):
+    import errno
+    import os
+    import common_atomic
+    monkeypatch.setattr(os, "link", lambda *a, **k: (_ for _ in ()).throw(OSError(errno.ENOSPC, "disk full")))
+    with pytest.raises(common_atomic.PublicationError):
+        common_atomic.publish_text(tmp_path / "new.md", "content")
+    assert not (tmp_path / "new.md").exists()

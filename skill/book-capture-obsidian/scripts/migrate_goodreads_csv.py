@@ -230,6 +230,8 @@ def _migrate_csv(
 
             result = upsert_note(payload=payload, vault_path=vault_path, notes_dir=notes_dir, target_note=None, dry_run=dry_run,
                                  refile_dir=str(root / _shelf_subfolder(str(payload.get("shelf") or "inbox"))) if group_by_shelf else None)
+            for warning in result.get("warnings") or []:
+                warning_counts[warning] = warning_counts.get(warning, 0) + 1
             if not result.get("ok"):
                 skipped += 1
                 errors.append({"line": idx, "error": result.get("error") or "upsert failed",

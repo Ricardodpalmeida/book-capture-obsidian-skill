@@ -4,10 +4,16 @@ No cross-path transaction or hostile concurrent-directory sandbox is promised.
 """
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import tempfile
 from pathlib import Path
+
+
+# os.link errors that mean "this filesystem has no hard links" (FAT/exFAT, some
+# network or FUSE mounts), as opposed to a real publication failure.
+_NO_HARD_LINKS = {errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS, errno.EINVAL}
 
 
 class PublicationError(OSError):
@@ -34,10 +40,12 @@ def publish_text(path: Path, content: str, *, replace: bool = False,
 
     An error after publication reports the retained destination/source explicitly.
     A hard link publishes a new destination atomically without an exists/rename race.
-    Unsupported filesystems fail safely, rather than falling back to clobbering.
+    Without hard links, an exclusive empty reservation keeps the no-clobber rule and
+    the complete file replaces it; readers may briefly see the empty reservation.
     """
     temp = None
     published = False
+    reserved = False
     try:
         missing = []
         ancestor = path.parent
@@ -58,7 +66,15 @@ def publish_text(path: Path, content: str, *, replace: bool = False,
             os.replace(temp, path)
             temp = None
         else:
-            os.link(temp, path)
+            try:
+                os.link(temp, path)
+            except OSError as exc:
+                if exc.errno not in _NO_HARD_LINKS:
+                    raise
+                os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                reserved = True
+                os.replace(temp, path)
+                temp = None
         published = True
         _sync_directory(path.parent)
         # Establish reachability bottom-up before removing any move source.
@@ -87,6 +103,12 @@ def publish_text(path: Path, content: str, *, replace: bool = False,
                 temp.unlink()
             except OSError:
                 pending.append(str(temp))
+        if reserved and not published:
+            try:
+                if path.stat().st_size == 0:
+                    path.unlink()
+            except OSError:
+                pending.append(str(path))
         if published and source is not None and source.exists():
             pending.append(str(source))
         raise PublicationError(str(exc), published, pending) from exc

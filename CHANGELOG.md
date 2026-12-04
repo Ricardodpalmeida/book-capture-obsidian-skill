@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Skip unrelated notes with unreadable identity fields (with a warning) instead of failing every capture; stay strict when such a note mentions the requested identity.
+- Publish new notes on filesystems without hard links through an exclusive reservation instead of failing.
 - Keep Python 3.10 core installs dependency-safe; photo dependencies remain pinned to Pillow 13 on Python 3.11+, with explicit errors instead of a vulnerable downgrade.
 
 - Publish notes and dashboards through sibling temporary files; refuse move collisions and report retained-source cleanup failures.

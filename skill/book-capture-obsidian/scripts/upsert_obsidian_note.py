@@ -532,7 +532,9 @@ def _read_note_cached(path: Path) -> Optional[str]:
         cached = _TEXT_CACHE.get(key)
         if cached and cached[0] == signature:
             return cached[1]
-        text = path.read_text(encoding="utf-8")
+        # Library scans only derive ASCII identities and related-note hints. The
+        # note being rewritten is read strictly by _read_text_exact instead.
+        text = path.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
         return None
     _TEXT_CACHE[key] = (signature, text)
@@ -601,16 +603,41 @@ def _compatible_identity(path: Path, isbn13: Optional[str], goodreads_id: Option
     return isbn13 or known_isbn, goodreads_id or known_gr
 
 
-def _find_existing_note(vault_path: str, notes_dir: str, isbn13: Optional[str], goodreads_book_id: Optional[str], capture_key: Optional[str] = None) -> Optional[Path]:
+def _may_be_identity_match(path: Path, values: List[str]) -> bool:
+    """Conservative raw check for a note whose identity fields cannot be parsed."""
+    try:
+        raw = path.name.encode("utf-8") + b"\n" + path.read_bytes()
+    except OSError:
+        return True
+    compact = re.sub(rb"[\s-]", b"", raw)
+    for value in values:
+        # Whole-token match, so a short Goodreads ID is not found inside other numbers.
+        token = re.compile(rb"(?<![0-9A-Za-z])" + re.escape(value.encode("utf-8")) + rb"(?![0-9A-Za-z])")
+        if token.search(raw) or token.search(compact):
+            return True
+    return False
+
+
+def _find_existing_note(vault_path: str, notes_dir: str, isbn13: Optional[str], goodreads_book_id: Optional[str], capture_key: Optional[str] = None, skipped: Optional[List[Path]] = None) -> Optional[Path]:
     root = Path(vault_path).expanduser() / Path(notes_dir)
     if not root.exists():
         return None
 
+    wanted = [v for v in (isbn13, isbn13_to_isbn10(isbn13) if isbn13 else None, goodreads_book_id, capture_key) if v]
     isbn_matches, goodreads_matches, capture_matches = [], [], []
     for note_path in sorted(root.rglob("*.md")):
         if not _is_within_vault(note_path, vault_path):
             raise ValueError(f"existing note path escapes vault root: {note_path}")
-        existing_isbn, existing_gr = _note_identity(note_path)
+        try:
+            existing_isbn, existing_gr = _note_identity(note_path)
+        except ValueError:
+            # A malformed unrelated note must not block every capture. One that
+            # mentions the requested identity may be the match, so stay strict.
+            if _may_be_identity_match(note_path, wanted):
+                raise
+            if skipped is not None:
+                skipped.append(note_path)
+            continue
         if isbn13 and (existing_isbn == isbn13 or
                        (not existing_isbn and note_path.name.endswith(f"({isbn13}).md"))):
             isbn_matches.append(note_path)
@@ -678,11 +705,12 @@ def _build_note_path(
     target_note: Optional[str],
     vault_path: str,
     notes_dir: str,
+    skipped: Optional[List[Path]] = None,
 ) -> Tuple[Path, Optional[Path]]:
     if target_note:
         return Path(target_note).expanduser(), None
 
-    existing = _find_existing_note(vault_path=vault_path, notes_dir=notes_dir, isbn13=isbn13, goodreads_book_id=goodreads_book_id, capture_key=metadata.get("capture_key"))
+    existing = _find_existing_note(vault_path=vault_path, notes_dir=notes_dir, isbn13=isbn13, goodreads_book_id=goodreads_book_id, capture_key=metadata.get("capture_key"), skipped=skipped)
     if existing:
         canonical = existing.with_name(_candidate_filename(metadata))
         # Keep numbered collision suffixes stable on a re-run.
@@ -858,6 +886,7 @@ def _upsert_note_core(payload: MetadataDict, vault_path: str, notes_dir: str, ta
     if error or metadata is None or extras is None:
         return make_result(STAGE, ok=False, error=error or "invalid metadata payload", note_path=None)
 
+    skipped_notes: List[Path] = []
     note_path, matched_existing_path = _build_note_path(
         isbn13=isbn13,
         goodreads_book_id=goodreads_book_id,
@@ -865,6 +894,7 @@ def _upsert_note_core(payload: MetadataDict, vault_path: str, notes_dir: str, ta
         target_note=target_note,
         vault_path=vault_path,
         notes_dir=notes_dir,
+        skipped=skipped_notes,
     )
 
     if refile_dir:
@@ -941,6 +971,7 @@ def _upsert_note_core(payload: MetadataDict, vault_path: str, notes_dir: str, ta
         related_links=related_links,
         moved=moved,
         previous_note_path=previous_note_path,
+        warnings=[f"skipped note with unreadable identity fields: {path}" for path in skipped_notes],
     )
 
 
